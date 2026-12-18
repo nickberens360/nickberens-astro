@@ -64,7 +64,7 @@ The real pain came when the verifier needed my signed-in company Chrome profile,
 What works:
 
 1. **A dedicated automation profile.** Instead of sharing my live profile, I use a separate user-data directory (for example `C:\dev\chrome-agent-profile`). There are two ways to set it up: sign in once inside that directory, or copy your signed-in profile folder (`%LOCALAPPDATA%\Google\Chrome\User Data\Default`) into it, as `C:\dev\chrome-agent-profile\Default`. Either way, SSO cookies stay in it, and it never collides with the browser I'm actually using.
-2. **One browser user at a time.** Only the verifier touches the browser, and it runs browser checks one at a time. If you really need parallel browser checks, copy that seed profile to a temp directory per worker instead.
+2. **One browser user at a time.** Only the verifier touches the browser, and it runs browser checks one at a time. If you really need parallel browser checks, copy that seed profile to a temp directory per worker instead. Use that with caution: every copy holds your sign-in cookies, so delete the temp copies when the run ends.
 3. **Attach over CDP, don't spawn Chrome.** I launch the automation profile once, with remote debugging on, before starting a bb run. Then I point bb and Codex's built-in browser tool at `http://127.0.0.1:9222`, so workers attach to the session that's already signed in, instead of each one trying to create a Chrome process through Windows' process ACLs. Codex needs `network_access = true` in its sandbox config to reach that port.
 
 One caveat: if your company's policy blocks remote debugging or automated access to SSO-protected apps, respect that. Keep the authenticated checks manual, and point the workers at local dev URLs that don't need a login. If copying a corporate profile is against policy, sign in fresh to the dedicated profile instead.
@@ -104,6 +104,8 @@ sandbox = "unelevated"
 
 After changing this, fully quit Codex and bb, including background processes, then start them again.
 
+> **Use with caution.** Each of these settings loosens the sandbox. `writable_roots` lets agents write to your repo's whole `.git` folder (refs, hooks and config included), `network_access` lets them make network calls, and the unelevated sandbox gives weaker isolation than the elevated one. Only use them on repos and agents you trust.
+
 </details>
 
 <details data-copy>
@@ -132,6 +134,7 @@ After changing this, fully quit Codex and bb, including background processes, th
 5. Signed-in company Chrome
    - Use a dedicated --user-data-dir, never your live profile
    - Sign in once inside it, or copy %LOCALAPPDATA%\Google\Chrome\User Data\Default into it
+     (use with caution: a copied profile carries your SSO cookies and saved passwords; check company policy first)
    - For parallel browser checks, copy that seed profile to a temp directory per worker
    - Launch it once with remote debugging before the bb run (script below)
    - Point bb / Codex's built-in browser tool at http://127.0.0.1:9222 instead of letting workers spawn Chrome
@@ -149,6 +152,8 @@ After changing this, fully quit Codex and bb, including background processes, th
 
 <details data-copy>
 <summary><strong>Launch the automation Chrome profile (PowerShell)</strong></summary>
+
+> **Use with caution.** While this Chrome is running, any process on your machine can control it through port 9222, including your signed-in company sessions. Keep the port on `127.0.0.1`, close this Chrome when the run ends, and check that remote debugging is allowed by your company's policy.
 
 ```powershell
 Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" -ArgumentList `
@@ -168,6 +173,8 @@ networkingMode=mirrored
 ```
 
 Run `wsl --shutdown` afterward so the change takes effect.
+
+> **Use with caution.** Mirrored networking shares ports between Windows and WSL2, so anything listening in WSL2 can be reached the same way as a Windows service. Check with IT before changing it on a managed machine.
 
 </details>
 
